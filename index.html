@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Nestfall</title>
+<title>Soft Hands</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#1E88E5;overscroll-behavior:none;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
@@ -32,6 +32,11 @@
     background:linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.15));pointer-events:none}
   .gloss:active{transform:scale(.96)}
   @keyframes pulse{50%{transform:scale(1.05)}}
+  .chips{display:flex;gap:10px}
+  .chip{font:inherit;font-weight:bold;font-size:15px;color:#fff;padding:8px 20px;border-radius:14px;cursor:pointer;
+    border:1.5px solid rgba(255,255,255,.8);text-shadow:0 1px 2px rgba(0,0,0,.6);
+    background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.1) 48%,rgba(10,30,70,.45) 52%,rgba(10,30,70,.55))}
+  .chip.on{background:linear-gradient(#81D4FA,#29B6F6 50%,#0288D1 51%,#29B6F6);border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.45)}
   .big{font-size:22px;font-weight:bold;text-shadow:0 2px 4px rgba(0,0,0,.5)}
   #dbgBtn{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:20;width:38px;height:38px;border-radius:12px;
     border:1.5px solid rgba(255,255,255,.8);color:#fff;font-size:19px;cursor:pointer;padding:0;
@@ -55,13 +60,14 @@
 <div id="probe"></div>
 
 <div id="start" class="overlay">
-  <h1>NESTFALL</h1>
-  <div class="sub">a tilt-and-cushion egg catching game</div>
+  <h1>SOFT HANDS</h1>
+  <div class="sub">catch the egg. don&rsquo;t crack it.</div>
   <div class="card">
     <b>1. Look up</b> &mdash; hold the phone like a window and point its back at the sky to find the egg.<br>
-    <b>2. Line up</b> &mdash; lean it left / right to slide the nest under the egg.<br>
-    <b>3. Cushion!</b> &mdash; follow the egg down and keep lowering until the phone is flat like a tray. Stop early and it cracks.
+    <b>2. Line up</b> &mdash; lean it left / right to slide your hand under the egg.<br>
+    <b>3. Cushion!</b> &mdash; follow the egg down and keep lowering until the phone is flat. Stop early and it cracks in your hand.
   </div>
+  <div class="chips"><button class="chip" data-who="m">Milo</button><button class="chip" data-who="f">Junie</button></div>
   <button id="startBtn" class="gloss">TAP TO START</button>
   <div class="sub" style="font-size:12px;opacity:.9">Desktop: mouse or arrow keys</div>
 </div>
@@ -83,7 +89,7 @@
   <label>Cushion assist <span id="vAssist">1.0</span>
     <input id="sAssist" type="range" min="0.5" max="2.5" step="0.05" value="1"></label>
   <label><input id="cForce" type="checkbox"> Force mouse / touch / keys</label>
-  <button id="bCal">Set current tilt as &ldquo;nest level&rdquo;</button>
+  <button id="bCal">Set current tilt as &ldquo;catch level&rdquo;</button>
   <pre id="dbgOut"></pre>
 </div>
 <div id="toast"></div>
@@ -252,7 +258,9 @@ const cushionSpeed = () => (Math.max(0, -inp.vel) * camRange() + inp.drop * 900)
 /* ---------- game state ---------- */
 const G = { phase: 'menu', t: 0, phaseT: 0, score: 0, shownScore: 0, lives: 3, catches: 0, level: 1, best: 0,
   egg: { x: 0, y: 0, vx: 0, vy: 0, rot: 0, gold: false, vT: 700, passed: false }, wind: 0, windPh: 0,
-  result: null, impactT: 0, rec: [], repT: 0, repT1: 0, repFired: false };
+  result: null, impactT: 0, who: Math.random() < .5 ? 'm' : 'f', revSnd: false };
+const WHO = { m: { skin: '#F5C8A0', skin2: '#DDA377', hair: '#B5651D', top: '#26A69A', top2: '#1B8277', legs: '#455A64', shoe: '#ECEFF1' },
+              f: { skin: '#B9784F', skin2: '#98603C', hair: '#2B1B17', top: '#EC407A', top2: '#C2185B', legs: '#B9784F', shoe: '#FFD54F' } };
 try { G.best = +localStorage.getItem('nestfall.best') || 0; } catch (e) {}
 const V = { camY: 0, nestX: 0, dip: 0, ex: 0, ey: 0, er: 0, ev: 0, gold: false, eggOn: false, res: null, ti: 0 };
 let particles = [], popups = [];
@@ -271,7 +279,7 @@ function startRound() {
   e.vT = Math.min(1500, 640 + (G.level - 1) * 75) * (e.gold ? 1.15 : 1);
   G.wind = G.level >= 2 ? (Math.random() < .5 ? -1 : 1) * (18 + Math.min(G.level, 9) * 8) : 0;
   G.windPh = Math.random() * 6;
-  G.result = null; G.rec = []; G.phase = 'ready'; G.phaseT = 0; popups = [];
+  G.result = null; G.phase = 'ready'; G.phaseT = 0; popups = [];
   popup('LOOK UP!', '#FF9800', true);
   if (e.gold) popup('GOLDEN EGG!', '#FFC107');
   else if (G.wind && (G.catches % 3 === 0)) popup('LEVEL ' + G.level, '#42A5F5');
@@ -323,19 +331,15 @@ function gameOver() {
   $('bestScore').textContent = 'Best: ' + G.best;
   $('over').classList.remove('hidden');
 }
-function snap() {
-  G.rec.push({ t: G.t, camY: V.camY, nestX: V.nestX, dip: V.dip, ex: V.ex, ey: V.ey, er: V.er, ev: V.ev });
-  while (G.rec.length && G.t - G.rec[0].t > 2.2) G.rec.shift();
-}
+function sndYay() { [784, 988, 1175, 1568].forEach((f, i) => tone('triangle', f, f, i * .09, i === 3 ? .45 : .14, .18)); }
+function sndAww() { [[392, 370], [349, 330], [311, 294], [262, 196]].forEach((f, i) => tone('sawtooth', f[0], f[1], i * .26, i === 3 ? .7 : .24, .09)); }
 
 function update(dt, now) {
   updateInput(dt, now);
-  const e = G.egg, live = G.phase !== 'replay';
-  if (live) {
-    V.camY = clamp(inp.raw, 0, 1) * camRange();
-    V.nestX = inp.steer * steerRange();
-    V.dip = clamp(-inp.raw * 170, 0, 56);
-  }
+  const e = G.egg;
+  V.camY = clamp(inp.raw, 0, 1) * camRange();
+  V.nestX = inp.steer * steerRange();
+  V.dip = clamp(-inp.raw * 170, 0, 56);
   if (G.phase === 'ready' || G.phase === 'fall' || G.phase === 'result') G.t += dt;
 
   if (G.phase === 'ready') {
@@ -343,7 +347,7 @@ function update(dt, now) {
     if (G.phaseT > 1.35) G.phase = 'fall';
   } else if (G.phase === 'fall') {
     e.vy = Math.min(e.vT, e.vy + 540 * dt);
-    const prevY = e.y; e.y -= e.vy * dt;
+    e.y -= e.vy * dt;
     if (G.wind && e.y > 450) e.vx += G.wind * (.55 + .45 * Math.sin(G.t * .9 + G.windPh)) * dt;
     e.vx *= Math.exp(-1.5 * dt); e.x += e.vx * dt;
     const lim = steerRange() * .9; if (Math.abs(e.x) > lim) { e.x = clamp(e.x, -lim, lim); e.vx *= -.3; }
@@ -353,42 +357,31 @@ function update(dt, now) {
       if (Math.abs(e.x - V.nestX) < 46) impact('nest'); else e.passed = true;
     }
     if (G.phase === 'fall' && e.y <= groundAlt(e.x) + EGG_RY * .4) impact('crackGround');
-    void prevY;
   } else if (G.phase === 'result') {
     G.phaseT += dt;
-    if (G.phaseT > 0.8) {
-      G.phase = 'replay'; G.repT = Math.max(G.rec.length ? G.rec[0].t : G.impactT, G.impactT - 0.6);
-      G.repT1 = G.impactT + 0.4; G.repFired = false; particles = []; popups = [];
+    if (G.phaseT > 0.75) { G.phase = 'reveal'; G.phaseT = 0; G.revSnd = false; particles = []; popups = []; }
+  } else if (G.phase === 'reveal') {
+    // pull the camera back to show who was holding out their hand
+    G.phaseT += dt;
+    if (!G.revSnd && G.phaseT > 0.95) {
+      G.revSnd = true; const ok = G.result.type === 'catch';
+      if (ok) sndYay(); else sndAww();
+      popup(ok ? (G.result.soft ? 'PERFECT!' : 'PHEW!') : (G.result.type === 'crackGround' ? 'WHOOPS!' : 'EWW!'), ok ? '#43A047' : '#E53935', true);
     }
+    if (G.phaseT > 2.8) { popups = []; if (G.lives <= 0) gameOver(); else startRound(); }
   }
 
-  if (live) {
-    V.ex = e.x; V.ey = e.y; V.er = e.rot; V.ev = G.phase === 'fall' ? e.vy : 0; V.gold = e.gold;
-    V.eggOn = G.phase === 'ready' || G.phase === 'fall';
-    V.res = G.phase === 'result' ? G.result : null; V.ti = G.t - G.impactT;
-    if (G.phase === 'fall' || G.phase === 'result') snap();
-  }
-  let fxDt = dt;
-  if (G.phase === 'replay') {
-    fxDt = dt * .5; G.repT += fxDt;
-    const rec = G.rec; let i = 0;
-    while (i < rec.length - 2 && rec[i + 1].t < G.repT) i++;
-    const a = rec[i], b = rec[Math.min(i + 1, rec.length - 1)], k = b.t > a.t ? clamp((G.repT - a.t) / (b.t - a.t), 0, 1) : 0;
-    V.camY = lerp(a.camY, b.camY, k); V.nestX = lerp(a.nestX, b.nestX, k); V.dip = lerp(a.dip, b.dip, k);
-    V.ex = lerp(a.ex, b.ex, k); V.ey = lerp(a.ey, b.ey, k); V.er = lerp(a.er, b.er, k); V.ev = a.ev;
-    const after = G.repT >= G.impactT;
-    V.eggOn = !after; V.res = after ? G.result : null; V.ti = G.repT - G.impactT;
-    if (after && !G.repFired) { G.repFired = true; effects(G.result, true); }
-    if (G.repT >= G.repT1) { particles = []; popups = []; if (G.lives <= 0) gameOver(); else startRound(); }
-  }
+  V.ex = e.x; V.ey = e.y; V.er = e.rot; V.ev = G.phase === 'fall' ? e.vy : 0; V.gold = e.gold;
+  V.eggOn = G.phase === 'ready' || G.phase === 'fall';
+  V.res = G.phase === 'result' ? G.result : null; V.ti = G.t - G.impactT;
 
   for (const p of particles) {
-    p.life += fxDt; p.x += p.vx * fxDt; p.y += p.vy * fxDt; p.rot += p.vr * fxDt;
-    if (p.k === 'note') { p.vx *= Math.exp(-fxDt); p.x += Math.sin(p.life * 8) * 30 * fxDt; }
-    else p.vy -= (p.k === 'spark' ? 300 : 900) * fxDt;
+    p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (p.k === 'note') { p.vx *= Math.exp(-dt); p.x += Math.sin(p.life * 8) * 30 * dt; }
+    else p.vy -= (p.k === 'spark' ? 300 : 900) * dt;
   }
   particles = particles.filter(p => p.life < p.max);
-  for (const p of popups) p.t += fxDt;
+  for (const p of popups) p.t += dt;
   popups = popups.filter(p => p.t < 1.5);
   G.shownScore += (G.score - G.shownScore) * Math.min(1, dt * 8);
   if (G.score - G.shownScore < .6) G.shownScore = G.score;
@@ -397,11 +390,10 @@ function update(dt, now) {
   for (const b of birds) b.x += b.v * dt;
 
   if (AC && windGain) {
-    const on = V.eggOn && G.phase === 'fall';
+    const on = G.phase === 'fall';
     const sy = H - (V.ey - V.camY), near = sy > -H * .5 && sy < H * 1.5 ? 1 : .35;
-    const sp = G.phase === 'replay' ? V.ev * .5 : V.ev;
-    windGain.gain.setTargetAtTime(on || G.phase === 'replay' ? clamp(sp / 1500, 0, 1) * .16 * near : 0, AC.currentTime, .08);
-    windFilter.frequency.setTargetAtTime(350 + sp * .9, AC.currentTime, .08);
+    windGain.gain.setTargetAtTime(on ? clamp(V.ev / 1500, 0, 1) * .16 * near : 0, AC.currentTime, .08);
+    windFilter.frequency.setTargetAtTime(350 + V.ev * .9, AC.currentTime, .08);
   }
 }
 
@@ -548,28 +540,103 @@ function star(x, y, r) {
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, q = i % 2 ? r * .3 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
   ctx.closePath(); ctx.fill();
 }
-function nestBack(nx, ny) {
-  ctx.fillStyle = 'rgba(0,40,0,.25)'; ctx.beginPath(); ctx.ellipse(nx, Y(groundAlt(V.nestX) + 14), 62, 10, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#9C7A40'; ctx.beginPath(); ctx.ellipse(nx, ny, 58, 19, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#5D4322'; ctx.beginPath(); ctx.ellipse(nx, ny + 2, 48, 13, 0, 0, TAU); ctx.fill();
+function handBack(nx, ny) {
+  const c = WHO[G.who];
+  ctx.save(); ctx.translate(nx, ny); ctx.lineJoin = ctx.lineCap = 'round';
+  const g = ctx.createLinearGradient(-40, 0, 40, 0); g.addColorStop(0, c.skin2); g.addColorStop(.4, c.skin); g.addColorStop(1, c.skin2);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-30, 20); ctx.lineTo(30, 20); ctx.lineTo(40, 420); ctx.lineTo(-40, 420); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = c.top; rr(-52, 98, 104, 340, 14); ctx.fill(); ctx.fillStyle = c.top2; rr(-52, 98, 104, 16, 8); ctx.fill();
+  ctx.fillStyle = c.skin; ctx.strokeStyle = c.skin2; ctx.lineWidth = 1.5;
+  [[-35, -12, -.3, 24], [-12, -18, -.09, 29], [12, -18, .09, 28], [35, -12, .3, 22]].forEach(f => {
+    ctx.save(); ctx.translate(f[0], f[1]); ctx.rotate(f[2]); rr(-10, -f[3], 20, f[3] + 16, 10); ctx.fill(); ctx.stroke(); ctx.restore(); });
+  ctx.save(); ctx.translate(-60, 0); ctx.rotate(-.8); rr(-10, -26, 20, 42, 10); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.beginPath(); ctx.ellipse(0, 6, 58, 22, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = c.skin2; ctx.globalAlpha = .5; ctx.beginPath(); ctx.ellipse(0, 6, 42, 13, 0, 0, TAU); ctx.fill();
+  ctx.restore();
 }
-function nestFront(nx, ny) {
+function handFront(nx, ny) {
+  const c = WHO[G.who];
   ctx.save(); ctx.translate(nx, ny);
-  ctx.beginPath(); ctx.moveTo(-58, 0); ctx.bezierCurveTo(-56, 44, 56, 44, 58, 0);
-  ctx.bezierCurveTo(40, 17, -40, 17, -58, 0); ctx.closePath();
-  const g = ctx.createLinearGradient(0, 0, 0, 36); g.addColorStop(0, '#E8C67A'); g.addColorStop(1, '#A47A38');
-  ctx.fillStyle = g; ctx.fill(); ctx.save(); ctx.clip();
-  ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-  for (let i = 0; i < 34; i++) {
-    const x = -58 + hash(i * 1.9) * 116, y = 4 + hash(i * 4.3) * 28, l = 14 + hash(i * 6.7) * 18, a = (hash(i * 8.1) - .5) * 1.1;
-    ctx.strokeStyle = i % 3 === 0 ? '#7E5C26' : i % 3 === 1 ? '#F6DFA0' : '#C99A4A';
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l * .5, y + Math.sin(a) * l * .5 + 4, x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-58, 6); ctx.bezierCurveTo(-56, 42, 56, 42, 58, 6); ctx.bezierCurveTo(40, 24, -40, 24, -58, 6); ctx.closePath();
+  const g = ctx.createLinearGradient(0, 8, 0, 34); g.addColorStop(0, c.skin); g.addColorStop(1, c.skin2);
+  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = c.skin2; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+function drawPerson(x, y, s, r, t, time) {
+  const c = WHO[G.who], girl = G.who === 'f', ok = r.type === 'catch', inHand = r.type === 'crackNest', re = t > .95;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(0,40,0,.25)'; ctx.beginPath(); ctx.ellipse(0, 2, 54, 9, 0, 0, TAU); ctx.fill();
+  if (r.type === 'crackGround') { ctx.save(); ctx.translate(104, 6); ctx.scale(.62, .62); drawSplat(0, 0, 1, r.gold, false); ctx.restore(); }
+  ctx.translate(0, re ? (ok ? -Math.abs(Math.sin(time * 8)) * 7 : Math.sin(time * 34) * 1.2) : 0);
+  // legs + shoes
+  ctx.strokeStyle = c.legs; ctx.lineWidth = girl ? 13 : 18; ctx.beginPath(); ctx.moveTo(-13, -92); ctx.lineTo(-14, -12); ctx.moveTo(13, -92); ctx.lineTo(15, -12); ctx.stroke();
+  ctx.fillStyle = c.shoe; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1.2;
+  for (const sx of [-14, 15]) { ctx.beginPath(); ctx.ellipse(sx + 5, -5, 15, 8, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+  // far arm
+  ctx.strokeStyle = c.skin2; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(-26, -164);
+  if (re && ok) { ctx.lineTo(-52, -200); ctx.lineTo(-46, -246); }
+  else if (re) { ctx.lineTo(-52, -172); ctx.lineTo(-30, -206); }
+  else { ctx.lineTo(-40, -130); ctx.lineTo(-37, -100); }
+  ctx.stroke();
+  // body
+  const g = ctx.createLinearGradient(0, -178, 0, -80); g.addColorStop(0, c.top); g.addColorStop(1, c.top2); ctx.fillStyle = g;
+  if (girl) { ctx.beginPath(); ctx.moveTo(-24, -176); ctx.lineTo(24, -176); ctx.lineTo(44, -80); ctx.lineTo(-44, -80); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = c.top; ctx.lineWidth = 8; ctx.stroke(); }
+  else { rr(-30, -180, 60, 96, 16); ctx.fill(); }
+  // near arm reaching out, palm up
+  ctx.strokeStyle = c.top; ctx.lineWidth = 17; ctx.beginPath(); ctx.moveTo(24, -166); ctx.lineTo(44, -142); ctx.stroke();
+  ctx.strokeStyle = c.skin; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(46, -140); ctx.lineTo(58, -128); ctx.lineTo(80, -135); ctx.stroke();
+  ctx.fillStyle = c.skin; ctx.strokeStyle = c.skin2; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(90, -138, 19, 8, -.06, 0, TAU); ctx.fill(); ctx.stroke();
+  if (ok) {
+    drawEgg(90, -158, Math.sin(time * 5) * .06, r.gold, 1, 1, time, .7);
+    for (let i = 0; i < 4; i++) { const a = .5 + .5 * Math.sin(time * 6 + i * 1.7); ctx.fillStyle = `rgba(255,245,157,${a})`; star(90 + Math.cos(i * 1.6 + 1) * 34, -160 + Math.sin(i * 1.6 + 1) * 30, 4 + a * 5); }
+  } else if (inHand) {
+    ctx.save(); ctx.translate(90, -142); ctx.scale(.44, .44); drawSplat(0, 0, 1, r.gold, true); ctx.restore();
+    for (let i = 0; i < 3; i++) { const d = (time * 1.1 + i * .37) % 1; ctx.globalAlpha = 1 - d; ctx.fillStyle = i === 1 ? '#fff' : '#FFC107';
+      ctx.beginPath(); ctx.ellipse(80 + i * 10, -128 + d * d * 120, 3, 5 + d * 4, 0, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
   }
+  ctx.fillStyle = c.skin; ctx.strokeStyle = c.skin2; ctx.beginPath(); ctx.ellipse(106, -139, 6, 7, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // head
+  ctx.fillStyle = c.skin2; ctx.fillRect(-7, -192, 14, 16);
+  ctx.save(); ctx.translate(0, -222); ctx.rotate(re && !ok ? .12 : .05);
+  ctx.fillStyle = c.hair;
+  if (girl) for (const sx of [-34, 34]) { ctx.beginPath(); ctx.arc(sx, -26, 21, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = c.skin; ctx.strokeStyle = c.skin2; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 36, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-36, 2, 7, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = c.hair; ctx.beginPath(); ctx.arc(0, -2, 37.5, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(10, -22, -37, -4); ctx.fill();
+  if (!girl) { ctx.beginPath(); ctx.moveTo(-6, -36); ctx.quadraticCurveTo(6, -54, 20, -40); ctx.quadraticCurveTo(8, -40, 2, -32); ctx.fill(); }
+  else { ctx.fillStyle = '#FFEB3B'; for (const sx of [-24, 24]) { ctx.beginPath(); ctx.arc(sx, -28, 5, 0, TAU); ctx.fill(); } }
+  ctx.fillStyle = 'rgba(255,110,110,.35)'; for (const sx of [-17, 22]) { ctx.beginPath(); ctx.ellipse(sx, 12, 7, 4.5, 0, 0, TAU); ctx.fill(); }
+  ctx.strokeStyle = '#3E2723'; ctx.fillStyle = '#3E2723'; ctx.lineWidth = 3;
+  if (!re) {
+    for (const ex of [-9, 17]) { ctx.beginPath(); ctx.arc(ex + 2, 1, 4, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(8, 17, 4, 0, TAU); ctx.stroke();
+  } else if (ok) {
+    for (const ex of [-9, 17]) { ctx.beginPath(); ctx.arc(ex, 2, 6, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    ctx.fillStyle = '#7B1F1F'; ctx.beginPath(); ctx.arc(5, 12, 12, 0, Math.PI); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#FF8A80'; ctx.beginPath(); ctx.ellipse(5, 20, 6, 3.5, 0, 0, TAU); ctx.fill();
+  } else {
+    for (const ex of [-9, 17]) {
+      ctx.fillStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(ex, 0, 8.5, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3E2723'; ctx.beginPath(); ctx.arc(ex + 3, 4, 2.6, 0, TAU); ctx.fill();
+    }
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-18, -16); ctx.lineTo(-3, -12); ctx.moveTo(26, -16); ctx.lineTo(11, -12); ctx.stroke();
+    ctx.fillStyle = '#7B1F1F'; ctx.beginPath(); ctx.ellipse(5, 20, 8 + Math.sin(time * 20), 6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#81D4FA'; ctx.beginPath(); ctx.moveTo(32, -22); ctx.quadraticCurveTo(40, -10, 32, -8); ctx.quadraticCurveTo(25, -10, 32, -22); ctx.fill();
+  }
+  ctx.restore(); ctx.restore();
+}
+function drawReveal(time) {
+  const t = G.phaseT, r = G.result, k = 1 - Math.pow(1 - clamp((t - .2) / 1.1, 0, 1), 3);
+  V.camY = 0; V.nestX = 0;
+  const s = Math.min(1.5, W / 300, H / 520), px = W / 2 - 24 * s, feet = Y(groundAlt(0) + 6);
+  const hx = px + 90 * s, hy = feet - 150 * s, z = lerp(3, 1, k);
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-lerp(hx, W / 2, k), -lerp(hy, H / 2, k));
+  drawSky(time); drawGround(); drawPerson(px, feet, s, r, t, time);
   ctx.restore();
-  ctx.strokeStyle = '#F6DFA0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-58, 0); ctx.bezierCurveTo(-40, 17, 40, 17, 58, 0); ctx.stroke();
-  ctx.strokeStyle = '#8B6A30'; ctx.lineWidth = 2;
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 58, 0); ctx.lineTo(s * 68, -7); ctx.moveTo(s * 54, 6); ctx.lineTo(s * 66, 3); ctx.stroke(); }
-  ctx.restore();
+  if (t < .2) { ctx.fillStyle = `rgba(255,255,255,${1 - t / .2})`; ctx.fillRect(0, 0, W, H); }
 }
 function drawSplat(x, y, ti, gold, inNest) {
   const k = 1 - Math.exp(-ti * 12), w = inNest ? .7 : 1;
@@ -666,7 +733,7 @@ function drawHUD(time) {
   badge(mx, my, 20, mh, 10);
   const vy0 = my + 4 + (mh - 8) * (1 - (V.camY + H) / WORLD_H), vy1 = my + 4 + (mh - 8) * (1 - V.camY / WORLD_H);
   rr(mx + 2, vy0, 16, Math.max(8, vy1 - vy0), 5); ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
-  ctx.fillStyle = '#C99A4A'; rr(mx + 4, my + mh - 8, 12, 4, 2); ctx.fill();
+  ctx.fillStyle = WHO[G.who].skin; rr(mx + 4, my + mh - 8, 12, 4, 2); ctx.fill();
   if (V.eggOn) {
     const ey = my + 4 + (mh - 8) * (1 - clamp(V.ey / WORLD_H, 0, 1));
     drawEgg(mx + 10, ey, 0, V.gold, 1, 1, time, .36);
@@ -688,7 +755,7 @@ function drawHUD(time) {
   ctx.fillStyle = '#fff'; ctx.fillRect(cx0 + cw * .35, cy0 - 2, 1.5, 16); ctx.fillRect(cx0 + cw * .7, cy0 - 2, 1.5, 16);
   label(usingSensor() ? 'TILT ON' : 'TILT OFF: DRAG', cx0, by + 52, 8, 'left', usingSensor() ? '#A5D6A7' : '#FF8A80');
   // off-screen egg pointer
-  if (V.eggOn && G.phase !== 'replay') {
+  if (V.eggOn) {
     const sx = X(V.ex), sy = Y(V.ey), bob = Math.sin(time * 8) * 5;
     let ax = null, ay, rot;
     if (sy < -10) { ax = clamp(sx, 30, W - 60); ay = top + 74 + bob; rot = 0; }
@@ -702,23 +769,19 @@ function drawHUD(time) {
       ctx.stroke(); ctx.fill(); ctx.restore();
     }
   }
-  if (G.phase === 'replay') {
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, safeTop + 64); ctx.fillRect(0, H - 90, W, 90);
-    if (Math.floor(time * 3) % 2 === 0) { ctx.fillStyle = '#E53935'; ctx.beginPath(); ctx.arc(W / 2 - 86, H - 45, 7, 0, TAU); ctx.fill(); }
-    label('SLOW-MO REPLAY', W / 2 + 8, H - 45, 17, 'center');
-  }
 }
 function render(time) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (G.phase === 'reveal') { drawReveal(time); drawHUD(time); drawPopups(); return; }
   drawSky(time); drawWindFx(time); drawGround();
   const nx = W / 2, res = V.res, ti = Math.max(0, V.ti);
   let bounce = 0;
   if (res && res.type === 'catch') bounce = 12 * Math.exp(-ti * 5) * Math.cos(ti * 17);
   const ny = Y(NEST_ALT - V.dip) + bounce;
-  const nestVisible = ny < H + 80;
+  const handVisible = ny < H + 80 && G.phase !== 'menu';
   const eggBehind = V.eggOn && Y(V.ey) > ny - 8 && Math.abs(V.ex - V.nestX) >= 46;
   if (eggBehind) drawEgg(X(V.ex), Y(V.ey), V.er, V.gold, 1, 1, time);
-  if (nestVisible) nestBack(nx, ny);
+  if (handVisible) handBack(nx, ny);
   if (V.eggOn && !eggBehind) {
     const st = 1 + clamp((V.ev - 500) / 4000, 0, .12);
     drawEgg(X(V.ex), Y(V.ey), V.er, V.gold, 1 / st, st, time);
@@ -728,7 +791,7 @@ function render(time) {
     drawEgg(nx, ny - 6 + EGG_RY * sq, Math.sin(ti * 9) * .1 * Math.exp(-ti * 3), res.gold, 1 + sq * .7, 1 - sq, time);
   }
   if (res && res.type === 'crackNest') drawSplat(nx, ny + 2, ti, res.gold, true);
-  if (nestVisible) nestFront(nx, ny);
+  if (handVisible) handFront(nx, ny);
   if (res && res.type === 'crackGround') drawSplat(X(res.x), Y(res.y), ti, res.gold, false);
   drawParticles();
   if (G.phase !== 'menu') { drawHUD(time); drawPopups(); }
@@ -752,7 +815,7 @@ function frame(now) {
       `look   : ${inp.sensor ? inp.elev.toFixed(0) + '°' : '—'}   lean: ${inp.sensor ? inp.lean.toFixed(0) + '°' : '—'}\n` +
       `pitch  : ${inp.raw.toFixed(2)}   steer: ${inp.steer.toFixed(2)}\n` +
       `cushion: ${cushionSpeed().toFixed(0)} px/s (egg ${G.egg.vy.toFixed(0)})\n` +
-      `drop   : ${inp.drop.toFixed(2)} m/s   nest level: ${inp.B0.toFixed(0)}°`;
+      `drop   : ${inp.drop.toFixed(2)} m/s   catch level: ${inp.B0.toFixed(0)}°`;
   }
   requestAnimationFrame(frame);
 }
@@ -782,6 +845,9 @@ async function hookSensors() {
   }, 1500);
 }
 async function begin() { initAudio(); sndTick(); await hookSensors(); newGame(); }
+const chips = [...document.querySelectorAll('.chip')];
+const pick = w => { G.who = w; chips.forEach(c => c.classList.toggle('on', c.dataset.who === w)); };
+chips.forEach(c => c.addEventListener('click', () => pick(c.dataset.who))); pick(G.who);
 $('startBtn').addEventListener('click', begin);
 $('againBtn').addEventListener('click', () => { initAudio(); sndTick(); newGame(); });
 
@@ -790,7 +856,7 @@ $('dbgBtn').addEventListener('click', () => $('dbg').classList.toggle('hidden'))
 const bind = (s, v, key) => $(s).addEventListener('input', e => { inp[key] = +e.target.value; $(v).textContent = (+e.target.value).toFixed(2); });
 bind('sSens', 'vSens', 'sens'); bind('sSteer', 'vSteer', 'steerSens'); bind('sAssist', 'vAssist', 'assist');
 $('cForce').addEventListener('change', e => { inp.force = e.target.checked; });
-$('bCal').addEventListener('click', () => { if (inp.sensor) { inp.B0 = inp.elev; toast('Nest level set to ' + inp.B0.toFixed(0) + '°'); } else toast('No sensor reading to calibrate from.'); });
+$('bCal').addEventListener('click', () => { if (inp.sensor) { inp.B0 = inp.elev; toast('Catch level set to ' + inp.B0.toFixed(0) + '°'); } else toast('No sensor reading to calibrate from.'); });
 
 window.__nestfall = { G, V, inp }; // handy for console debugging
 })();
